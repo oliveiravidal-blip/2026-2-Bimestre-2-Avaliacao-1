@@ -1,17 +1,18 @@
-# Engenharia de prompts e expressões regulares em Python
+# Engenharia de prompts e expressões regulares em Kotlin
 
 ## Informações gerais
 
 - **Público-alvo**: estudantes da disciplina de **Sistemas Operacionais** do curso de [TADS](https://diatinf.ifrn.edu.br/cursos/tecnologia-em-analise-e-desenvolvimento-de-sistemas/) na [DIATINF](https://diatinf.ifrn.edu.br/).
 - **Professor**: [L. A. Minora](https://github.com/leonardo-minora/).
 - **Duração**: 90 minutos.
-- **Objetivo geral**: praticar engenharia de prompts para criar, testar e revisar expressões regulares em Python, compreendendo seus limites e riscos.
+- **Objetivo geral**: praticar engenharia de prompts para criar, testar e revisar expressões regulares em Kotlin, compreendendo seus limites e riscos.
 - **Objetivos de aprendizagem**:
   - Aplicar o ciclo iterativo **prompt → teste → diagnóstico → novo prompt**.
   - Escrever prompts de depuração que incluam entrada, resultado obtido e resultado esperado.
   - Avaliar regex geradas por IA quanto à corretude, legibilidade, casos de borda e desempenho.
   - Usar quantificadores não gulosos, *lookahead*, *lookbehind* e `re.VERBOSE`.
   - Reconhecer situações em que uma regex não é a ferramenta adequada.
+-**Por: Ana Leticia Vidal de Oliveira**.
 
 ---
 
@@ -55,7 +56,7 @@ Considere que um sistema registra identificadores no formato `CH-` seguido de ex
 
 Antes de consultar a IA, escreva os requisitos e pelo menos três exemplos válidos e três inválidos. Em seguida, use um prompt como este:
 
-> Você é um assistente de programação que explica suas decisões. Em Python, proponha uma expressão regular para localizar códigos no formato `CH-` seguido de exatamente quatro algarismos ASCII. Não aceite correspondências parciais quando houver letras ou algarismos imediatamente antes ou depois do código. Considere estes exemplos: positivos `CH-2048`, `(CH-0007)`; negativos `XCH-2048`, `CH-20480`, `CH-20A8`. Explique cada parte da regex, apresente uma versão legível com `re.VERBOSE` e sugira pelo menos três casos de borda. Não afirme que a solução está correta sem testá-la.
+> Você é um assistente de programação que explica suas decisões. Em Kotlin, proponha uma expressão regular para localizar códigos no formato `CH-` seguido de exatamente quatro algarismos ASCII. Não aceite correspondências parciais quando houver letras ou algarismos imediatamente antes ou depois do código. Considere estes exemplos: positivos `CH-2048`, `(CH-0007)`; negativos `XCH-2048`, `CH-20480`, `CH-20A8`. Explique cada parte da regex, apresente uma versão legível com `re.VERBOSE` e sugira pelo menos três casos de borda. Não afirme que a solução está correta sem testá-la.
 
 **Etapa B — Testar a hipótese (10 min)**
 
@@ -63,35 +64,39 @@ Rode o código localmente. Não use dados pessoais ou registros reais. Compare t
 
 Exemplo de estrutura para os testes:
 
-```python
-import re
+```Kotlin
+val PADRAO = Regex(
+    pattern = """
+        (?<![A-Za-z0-9])  # não começar no meio de uma sequência alfanumérica
+        CH-
+        [0-9]{4}          # quatro algarismos ASCII
+        (?![A-Za-z0-9])   # não terminar no meio de uma sequência alfanumérica
+    """.trimIndent(),
+    option = RegexOption.COMMENTS
+)
 
-PADRAO = re.compile(r"""
-    (?<![A-Za-z0-9])  # não começar no meio de uma sequência alfanumérica
-    CH-
-    [0-9]{4}          # quatro algarismos ASCII
-    (?![A-Za-z0-9])   # não terminar no meio de uma sequência alfanumérica
-""", re.VERBOSE)
-
-casos = {
-    "Chamado CH-2048 aberto": ["CH-2048"],
-    "(CH-0007)": ["CH-0007"],
-    "XCH-2048": [],
-    "CH-20480": [],
-    "CH-20A8": [],
-    "": [],
-}
-
-for texto, esperado in casos.items():
-    obtido = PADRAO.findall(texto)
-    assert obtido == esperado, (
-        f"Entrada: {texto!r}; obtido: {obtido}; esperado: {esperado}"
+fun main() {
+    val casos = mapOf(
+        "Chamado CH-2048 aberto" to listOf("CH-2048"),
+        "(CH-0007)" to listOf("CH-0007"),
+        "XCH-2048" to emptyList(),
+        "CH-20480" to emptyList(),
+        "CH-20A8" to emptyList(),
+        "" to emptyList()
     )
 
-print("Todos os testes passaram.")
+    for ((texto, esperado) in casos) {
+        val obtido = PADRAO.findAll(texto).map { it.value }.toList()
+        check(obtido == esperado) {
+            "Entrada: \"$texto\"; obtido: $obtido; esperado: $esperado"
+        }
+    }
+
+    println("Todos os testes passaram.")
+}
 ```
 
-Os lookarounds `(?<!...)` e `(?!...)` verificam o caractere anterior e o seguinte sem incluí-los na correspondência. Aqui, `[0-9]` deixa explícito que o formato aceita algarismos ASCII. Se a especificação permitir outros algarismos Unicode ou definir outros separadores, isso deve ser decidido e testado explicitamente.
+Os lookarounds `(?<!...)` e `(?!...)` verificam o caractere anterior e o seguinte sem incluí-los na correspondência. Em Kotlin (JVM), [0-9] deixa explícito que o formato aceita apenas algarismos ASCII, independentemente de flags Unicode do motor de regex. Se a especificação permitir outros algarismos Unicode ou definir outros separadores, isso deve ser decidido e testado explicitamente. (Nota: utiliza-se `check(...)` em vez de `assert(...)` porque, na JVM, o assert nativo fica desativado por padrão caso a flag -ea não seja passada na execução).
 
 **Etapa C — Diagnosticar e refinar (12 min)**
 
@@ -136,15 +141,13 @@ A resposta da IA não substitui testes. Uma regex pode passar nos exemplos forne
 
 Quantificadores como `*` e `+` são gulosos por padrão: tentam consumir o máximo possível, voltando atrás quando necessário. As versões não gulosas `*?` e `+?` tentam consumir o mínimo possível.
 
-```python
-import re
-
-texto = "<a>primeiro</a> e <a>segundo</a>"
-print(re.findall(r"<a>.*</a>", texto))   # uma correspondência ampla
-print(re.findall(r"<a>.*?</a>", texto)) # duas correspondências menores
+```Kotlin
+fun main() {
+    val texto = "<a>primeiro</a> e <a>segundo</a>"
+    println(Regex("<a>.*</a>").findAll(texto).map { it.value }.toList())   // uma correspondência ampla
+    println(Regex("<a>.*?</a>").findAll(texto).map { it.value }.toList()) // duas correspondências menores
+}
 ```
-
-O quantificador não guloso não transforma regex em parser de HTML: atributos, comentários, conteúdo especial e aninhamento tornam essa abordagem frágil.
 
 ### Lookahead e lookbehind
 
@@ -153,7 +156,7 @@ O quantificador não guloso não transforma regex em parser de HTML: atributos, 
 - `(?<=...)`: *lookbehind* positivo; exige uma condição imediatamente anterior, sem incluí-la na correspondência.
 - `(?<!...)`: *lookbehind* negativo.
 
-No módulo `re` do Python, lookbehind deve ter largura fixa. Verifique a documentação e teste a expressão no ambiente da atividade antes de depender de um padrão mais complexo.
+No módulo `re` do Kotlin, lookbehind deve ter largura fixa. Verifique a documentação e teste a expressão no ambiente da atividade antes de depender de um padrão mais complexo.
 
 ### `re.VERBOSE`
 
